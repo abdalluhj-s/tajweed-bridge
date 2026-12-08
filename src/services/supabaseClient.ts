@@ -1,19 +1,42 @@
 import { createClient, type SupabaseClient, type User } from '@supabase/supabase-js';
 import type { CertificateRecord, TeacherProgressState } from '../types/tajweed';
 
-const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+function sanitizeEnvValue(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.trim().replace(/^['"]+|['"]+$/g, '').trim();
+  return cleaned.length > 0 ? cleaned : undefined;
+}
+
+function isValidHttpUrl(value: string | undefined): value is string {
+  if (!value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+const SUPABASE_URL = sanitizeEnvValue(import.meta.env.VITE_SUPABASE_URL);
+const SUPABASE_ANON_KEY = sanitizeEnvValue(import.meta.env.VITE_SUPABASE_ANON_KEY);
 
 export const isSupabaseConfigured = Boolean(
-  SUPABASE_URL &&
+  isValidHttpUrl(SUPABASE_URL) &&
     SUPABASE_ANON_KEY &&
     !SUPABASE_URL.includes('your-project-ref') &&
     !SUPABASE_ANON_KEY.includes('your-supabase-anon-key')
 );
 
-export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(SUPABASE_URL!, SUPABASE_ANON_KEY!)
-  : null;
+function buildSupabaseClient(): SupabaseClient | null {
+  if (!isSupabaseConfigured || !SUPABASE_URL || !SUPABASE_ANON_KEY) return null;
+  try {
+    return createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const supabase: SupabaseClient | null = buildSupabaseClient();
 
 const STORAGE_KEY = 'tajweedbridge_teacher_state_v2';
 
