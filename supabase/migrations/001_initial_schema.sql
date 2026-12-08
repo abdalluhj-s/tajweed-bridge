@@ -1,7 +1,8 @@
--- TajweedBridge (جسر التجويد) — Initial Supabase Schema & RLS Policies
--- Matches exact production requirements: profiles, lesson_progress, certificates.
+-- TajweedBridge (جسر التجويد) — Production Schema & Hardened RLS Policies
+-- Applied to Supabase project vtvkrdsrsqgumwhibkrp (migration: create_tajweed_bridge_schema)
 
 create extension if not exists "pgcrypto";
+create schema if not exists private;
 
 -- 1. Teacher Profiles
 create table if not exists public.profiles (
@@ -31,73 +32,87 @@ create table if not exists public.certificates (
   issued_at timestamptz not null default now()
 );
 
--- Indexes for fast lookups & public certificate verification
+-- Indexes for fast FK & lookup queries
 create index if not exists idx_lesson_progress_user_id on public.lesson_progress(user_id);
 create index if not exists idx_certificates_code on public.certificates(certificate_code);
 
--- Enable Row Level Security (RLS)
+-- Explicit Data API grants (paired with strict RLS below)
+grant select, insert, update on public.profiles to authenticated;
+grant select, insert, update on public.lesson_progress to authenticated;
+grant select on public.certificates to anon, authenticated;
+grant insert, update on public.certificates to authenticated;
+
+-- Enable Row Level Security (RLS) on every exposed table
 alter table public.profiles enable row level security;
 alter table public.lesson_progress enable row level security;
 alter table public.certificates enable row level security;
 
--- Profiles RLS: Authenticated users can read/insert/update their own profile
+-- Profiles RLS
 drop policy if exists "Users can view own profile" on public.profiles;
 create policy "Users can view own profile"
   on public.profiles for select
-  using (auth.uid() = id);
+  to authenticated
+  using ((select auth.uid()) = id);
 
 drop policy if exists "Users can insert own profile" on public.profiles;
 create policy "Users can insert own profile"
   on public.profiles for insert
-  with check (auth.uid() = id);
+  to authenticated
+  with check ((select auth.uid()) = id);
 
 drop policy if exists "Users can update own profile" on public.profiles;
 create policy "Users can update own profile"
   on public.profiles for update
-  using (auth.uid() = id)
-  with check (auth.uid() = id);
+  to authenticated
+  using ((select auth.uid()) = id)
+  with check ((select auth.uid()) = id);
 
--- Lesson Progress RLS: Authenticated users manage their own progress rows
+-- Lesson Progress RLS
 drop policy if exists "Users can view own lesson progress" on public.lesson_progress;
 create policy "Users can view own lesson progress"
   on public.lesson_progress for select
-  using (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can insert own lesson progress" on public.lesson_progress;
 create policy "Users can insert own lesson progress"
   on public.lesson_progress for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own lesson progress" on public.lesson_progress;
 create policy "Users can update own lesson progress"
   on public.lesson_progress for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
--- Certificates RLS:
---   a) Public read access by certificate_code so academies & students can verify credentials
---   b) Authenticated users can issue/update their own certificate record
+-- Certificates RLS: Public verification by certificate_code + owner-only writes
 drop policy if exists "Public can verify certificates by code" on public.certificates;
 create policy "Public can verify certificates by code"
   on public.certificates for select
+  to anon, authenticated
   using (true);
 
 drop policy if exists "Users can insert own certificate" on public.certificates;
 create policy "Users can insert own certificate"
   on public.certificates for insert
-  with check (auth.uid() = user_id);
+  to authenticated
+  with check ((select auth.uid()) = user_id);
 
 drop policy if exists "Users can update own certificate" on public.certificates;
 create policy "Users can update own certificate"
   on public.certificates for update
-  using (auth.uid() = user_id)
-  with check (auth.uid() = user_id);
+  to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 
--- Auto-create profile trigger when a new user signs up
-create or replace function public.handle_new_user()
+-- Private auto-profile trigger function (not exposed via the Data API)
+create or replace function private.handle_new_user()
 returns trigger
 language plpgsql
-security definer set search_path = public
+security definer
+set search_path = ''
 as $$
 begin
   insert into public.profiles (id, full_name, current_level)
@@ -111,7 +126,9 @@ begin
 end;
 $$;
 
+revoke all on function private.handle_new_user() from public;
+
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
-  for each row execute procedure public.handle_new_user();
+  for each row execute procedure private.handle_new_user();
