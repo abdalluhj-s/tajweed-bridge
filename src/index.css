@@ -1,0 +1,86 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: #FAF8F5;
+    color: #1E293B;
+  }
+}
+
+.font-arabic {
+  font-family: 'Cairo', 'Tajawal', system-ui, sans-serif;
+}
+
+.font-quran {
+  font-family: 'Amiri', 'Scheherazade New', serif;
+  line-height: 2.15;
+}
+
+/* Subtle Islamic geometric pattern overlay for hero and certificate headers */
+.islamic-pattern {
+  background-image: radial-gradient(rgba(217, 119, 6, 0.16) 1px, transparent 1px),
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
+}
+
+.certificate-pattern {
+  background-color: #FFFDF8;
+  background-image:
+    radial-gradient(rgba(6, 78, 59, 0.045) 1.2px, transparent 1.2px),
+    radial-gradient(rgba(217, 119, 6, 0.05) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
+/* Custom scrollbar for clean desktop experience */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #FAF8F5;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Dedicated print styles so the Readiness Certificate prints cleanly in landscape */
+@media print {
+  @page {
+    size: landscape;
+    margin: 0.4in;
+  }
+
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-certificate {
+    box-shadow: none !important;
+    margin: 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    page-break-inside: avoid !important;
+  }
+}
